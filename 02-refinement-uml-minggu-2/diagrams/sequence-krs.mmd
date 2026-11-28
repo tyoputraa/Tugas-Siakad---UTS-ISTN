@@ -1,0 +1,116 @@
+%% Sequence Diagram Final — Validasi Kartu Rencana Studi (KRS) Sevima Mini (PBO Minggu 2)
+%% Sinkron 1-ke-1 dengan Class Diagram (KRSManager, KRSValidator, CourseRepository, EnrollmentRepository,
+%% ScheduleService, NotificationService, Dosen sebagai DosenPA).
+%% Memuat Happy Path, loop pemeriksaan MK, self-call hitung SKS (maks 24), 6 Alternate Flows (alt),
+%% pengumpulan seluruh error validasi dalam 1 ValidationResult, serta notifikasi asynchronous (-)).
+
+sequenceDiagram
+    actor Mahasiswa
+    participant KRSManager
+    participant KRSValidator
+    participant CourseRepository
+    participant EnrollmentRepository
+    participant ScheduleService
+    participant NotificationService
+    actor DosenPA as DosenPA (Dosen)
+
+    %% === PENGAJUAN & DELEGASI VALIDASI KRS ===
+    Mahasiswa->>KRSManager: submitKRS(mahasiswa, daftarCourse, semester)
+    activate KRSManager
+    KRSManager->>KRSValidator: validasiKRS(mahasiswa, daftarCourse, semester)
+    activate KRSValidator
+
+    %% Mengambil riwayat lulus & enrollment aktif untuk konteks validasi
+    KRSValidator->>EnrollmentRepository: getRiwayatNilaiLulus(mahasiswa.nim)
+    activate EnrollmentRepository
+    EnrollmentRepository-->>KRSValidator: riwayatLulus
+    deactivate EnrollmentRepository
+
+    KRSValidator->>EnrollmentRepository: getEnrollmentAktif(mahasiswa.nim, semester)
+    activate EnrollmentRepository
+    EnrollmentRepository-->>KRSValidator: enrollmentAktif
+    deactivate EnrollmentRepository
+
+    %% === LOOP PEMERIKSAAN TIAP MATA KULIAH ===
+    loop Untuk setiap course dalam daftarCourse
+        KRSValidator->>CourseRepository: getPrasyarat(course.kodeMK)
+        activate CourseRepository
+        CourseRepository-->>KRSValidator: daftarPrasyarat
+        deactivate CourseRepository
+
+        %% Strategy 1: PrerequisiteValidationRule
+        alt Prasyarat tidak terpenuhi
+            KRSValidator->>KRSValidator: validationResult.tambahError("Prasyarat belum lulus: " + namaMKPrasyarat)
+        else Prasyarat terpenuhi
+            Note over KRSValidator: Prasyarat MK terpenuhi
+        end
+
+        %% Strategy 4: DuplicateEnrollmentValidationRule
+        alt Mata kuliah terdaftar ganda (double enrollment)
+            KRSValidator->>KRSValidator: validationResult.tambahError("Double enrollment pada MK: " + course.namaMK)
+        else Tidak terdaftar ganda
+            Note over KRSValidator: Tidak ada duplikasi MK
+        end
+
+        KRSValidator->>CourseRepository: getJadwalByCourse(course.kodeMK)
+        activate CourseRepository
+        CourseRepository-->>KRSValidator: jadwalCourse
+        deactivate CourseRepository
+    end
+
+    %% === STRATEGY 2: BATAS MAKSIMAL 24 SKS (SELF-CALL) ===
+    KRSValidator->>KRSValidator: hitungTotalSKS(daftarCourse, enrollmentAktif)
+    alt Batas SKS terlampaui (totalSKS > 24)
+        KRSValidator->>KRSValidator: validationResult.tambahError("Total SKS (" + totalSKS + ") melebihi batas maksimal 24 SKS")
+    else Total SKS <= 24
+        Note over KRSValidator: Batas SKS valid (<= 24 SKS)
+    end
+
+    %% === STRATEGY 3: PENGECEKAN JADWAL BENTROK ===
+    KRSValidator->>ScheduleService: getJadwalMahasiswa(mahasiswa.nim, semester)
+    activate ScheduleService
+    ScheduleService-->>KRSValidator: jadwalAktif
+    deactivate ScheduleService
+
+    KRSValidator->>ScheduleService: cekJadwalBentrok(daftarScheduleGabungan)
+    activate ScheduleService
+    ScheduleService-->>KRSValidator: daftarBentrok
+    deactivate ScheduleService
+
+    alt Jadwal bentrok ditemukan
+        KRSValidator->>KRSValidator: validationResult.tambahError("Jadwal bentrok antara: " + pasanganMKBentrok)
+    else Tidak ada jadwal bentrok
+        Note over KRSValidator: Semua jadwal bebas bentrok
+    end
+
+    %% Kembalikan seluruh error sekaligus dalam 1 ValidationResult
+    KRSValidator-->>KRSManager: validationResult
+    deactivate KRSValidator
+
+    %% === KEPUTUSAN HASIL VALIDASI & PENYIMPANAN ===
+    alt Terdapat kesalahan validasi (!validationResult.isValid())
+        KRSManager-->>Mahasiswa: tampilkanSemuaError(validationResult.getDaftarError())
+        Note left of KRSManager: Seluruh error (prasyarat, SKS, bentrok,<br/>duplikasi) dikembalikan sekaligus.
+    else Semua validasi berhasil (validationResult.isValid())
+        KRSManager->>KRSManager: simpanKRSPending(mahasiswa, daftarCourse, semester)
+        KRSManager->>EnrollmentRepository: simpanEnrollment(enrollment)
+        activate EnrollmentRepository
+
+        alt KRS gagal disimpan
+            EnrollmentRepository-->>KRSManager: PersistenceError
+            KRSManager-->>Mahasiswa: error("Penyimpanan KRS gagal, silakan coba kembali")
+        else KRS berhasil disimpan (status = Pending Approval)
+            EnrollmentRepository-->>KRSManager: true
+            %% Pesan ASYNCHRONOUS (-)): Mahasiswa langsung menerima konfirmasi tanpa menunggu Dosen PA
+            KRSManager-)NotificationService: onEvent("KRS_SUBMITTED", payload)
+            KRSManager-->>Mahasiswa: konfirmasi("KRS berhasil diajukan dengan status Pending Approval")
+        end
+        deactivate EnrollmentRepository
+    end
+    deactivate KRSManager
+
+    %% === PENGIRIMAN NOTIFIKASI ASYNCHRONOUS KE DOSEN PA ===
+    activate NotificationService
+    NotificationService->>NotificationService: kirimNotifikasiKRSPending(dosenPA, mahasiswa)
+    NotificationService-)DosenPA: notifikasiKRSPendingApproval(mahasiswa, semester)
+    deactivate NotificationService

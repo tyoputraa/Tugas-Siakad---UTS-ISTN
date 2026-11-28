@@ -1,0 +1,113 @@
+%% Sequence Diagram Final — Penerimaan Mahasiswa Baru (PMB) Sevima Mini (PBO Minggu 2)
+%% Sinkron 1-ke-1 dengan Class Diagram (PMBService, PMBRepository, UserFactory, Mahasiswa, NotificationService).
+%% Memuat Happy Path (13 langkah), 7 Alternate Flows (alt), pesan Sync (->>) vs Async (-)),
+%% serta isolasi kegagalan email agar pendaftaran mahasiswa yang sukses tidak dibatalkan.
+
+sequenceDiagram
+    actor CalonMahasiswa
+    actor Admin
+    participant PMBService
+    participant PMBRepository
+    participant UserFactory
+    participant Mahasiswa
+    participant NotificationService
+
+    %% === FASE 1: PENDAFTARAN CALON MAHASISWA ===
+    Note over CalonMahasiswa: Membuka halaman PMB, mengisi formulir<br/>(isiFormulir) & mengunggah berkas (unggahBerkas)
+    CalonMahasiswa->>PMBService: daftarCalonMahasiswa(calon)
+    activate PMBService
+    PMBService->>PMBService: validasiFormulirDanData(calon)
+
+    alt Formulir tidak lengkap
+        PMBService-->>CalonMahasiswa: error("Formulir tidak lengkap: lengkapi seluruh field wajib")
+    else Data pendaftaran tidak valid
+        PMBService-->>CalonMahasiswa: error("Format data tidak valid: periksa email, NIK, atau prodi")
+    else Data lengkap & valid
+        PMBService->>PMBRepository: simpanCalon(calon)
+        activate PMBRepository
+        alt Pendaftaran gagal disimpan
+            PMBRepository-->>PMBService: PersistenceError
+            PMBService-->>CalonMahasiswa: error("Pendaftaran gagal disimpan, silakan coba kembali")
+        else Pendaftaran berhasil disimpan
+            PMBRepository-->>PMBService: nomorPendaftaran
+            PMBService-->>CalonMahasiswa: konfirmasi(nomorPendaftaran)
+        end
+        deactivate PMBRepository
+    end
+    deactivate PMBService
+
+    %% === FASE 2: VERIFIKASI BERKAS & PERSETUJUAN ADMIN ===
+    Note over Admin: Admin membuka daftar pendaftar &<br/>memeriksa kelengkapan berkas (verifikasiBerkas)
+
+    alt Berkas tidak lengkap
+        Admin->>PMBService: tolakPendaftaran(noDaftar, admin, "Berkas tidak lengkap")
+        activate PMBService
+        PMBService->>PMBRepository: updateStatusSeleksi(noDaftar, "BERKAS_TIDAK_LENGKAP")
+        activate PMBRepository
+        PMBRepository-->>PMBService: updated
+        deactivate PMBRepository
+        PMBService-)NotificationService: onEvent("PMB_BERKAS_TIDAK_LENGKAP", payload)
+        PMBService-->>Admin: status("Berkas tidak lengkap, pendaftar diminta melengkapi")
+        deactivate PMBService
+    else Pendaftaran ditolak oleh Admin
+        Admin->>PMBService: tolakPendaftaran(noDaftar, admin, alasan)
+        activate PMBService
+        PMBService->>PMBRepository: updateStatusSeleksi(noDaftar, "DITOLAK")
+        activate PMBRepository
+        PMBRepository-->>PMBService: updated
+        deactivate PMBRepository
+        PMBService-)NotificationService: onEvent("PMB_REJECTED", payload)
+        PMBService-->>Admin: status("Pendaftaran ditolak")
+        deactivate PMBService
+    else Berkas lengkap & disetujui Admin
+        Admin->>PMBService: verifikasiDanSetujui(noDaftar, admin, prodi)
+        activate PMBService
+        PMBService->>PMBRepository: cariByNoPendaftaran(noDaftar)
+        activate PMBRepository
+        PMBRepository-->>PMBService: calon
+        deactivate PMBRepository
+
+        %% Factory Pattern: UserFactory membuat Mahasiswa baru & NIM
+        PMBService->>UserFactory: buatMahasiswa(calon, prodi)
+        activate UserFactory
+        UserFactory->>UserFactory: generateNIM(tahun, prodi.kodeProdi)
+        UserFactory->>Mahasiswa: new Mahasiswa(calon, nim, prodi)
+        activate Mahasiswa
+        Mahasiswa-->>UserFactory: objekMahasiswa
+        deactivate Mahasiswa
+
+        alt Pembuatan objek Mahasiswa gagal
+            UserFactory-->>PMBService: CreationError
+            PMBService-->>Admin: error("Gagal membuat objek Mahasiswa baru")
+        else Pembuatan objek Mahasiswa berhasil
+            UserFactory-->>PMBService: mahasiswa
+            PMBService->>PMBRepository: simpanMahasiswa(mahasiswa)
+            activate PMBRepository
+
+            alt Penyimpanan Mahasiswa gagal
+                PMBRepository-->>PMBService: PersistenceError
+                PMBService-->>Admin: error("Gagal menyimpan data Mahasiswa baru")
+            else Penyimpanan Mahasiswa berhasil
+                PMBRepository-->>PMBService: true
+                PMBService->>PMBRepository: updateStatusSeleksi(noDaftar, "DITERIMA")
+                PMBRepository-->>PMBService: updated
+                %% Pesan ASYNCHRONOUS (-)): PMBService tidak menunggu pengiriman email
+                PMBService-)NotificationService: onEvent("PMB_APPROVED", payload)
+                PMBService-->>Admin: konfirmasiApproval(nim)
+            end
+            deactivate PMBRepository
+        end
+        deactivate UserFactory
+        deactivate PMBService
+
+        %% === PROSES ASYNCHRONOUS DI NOTIFICATION SERVICE (TERISOLASI) ===
+        activate NotificationService
+        NotificationService->>NotificationService: kirimNotifikasiAkunPMB(mahasiswa)
+        alt Email / notifikasi gagal dikirim (Mahasiswa tetap sah tersimpan)
+            NotificationService->>NotificationService: logErrorDanAntrekanRetry(payload)
+            Note right of NotificationService: Kegagalan email TIDAK membatalkan<br/>pembuatan akun Mahasiswa dan masuk antrean retry.
+        else Email berhasil dikirim
+            NotificationService-)CalonMahasiswa: emailInfoNIMDanAkun(nim, username)
+        end
+        deactivate NotificationService
+    end

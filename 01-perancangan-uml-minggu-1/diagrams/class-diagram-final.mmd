@@ -1,0 +1,192 @@
+%% Class Diagram Final — Sistem Akademis Sevima Mini (PBO Minggu 1)
+%% Hasil 6 iterasi prompt engineering + audit & revisi manual arsitektur OOP/SOLID.
+
+classDiagram
+    class User {
+        <<abstract>>
+        -userId String
+        -username String
+        -password String
+        #nama String
+        #email String
+        +login(username String, password String) boolean
+        +logout() void
+        +updatePassword(oldPwd String, newPwd String) boolean
+        +tampilkanDashboard()* void
+        +getRole()* String
+    }
+
+    class Mahasiswa {
+        -nim String
+        -semesterAktif int
+        -ipk double
+        -statusAktif boolean
+        +tampilkanDashboard() void
+        +getRole() String
+        +getNim() String
+        +getIpk() double
+        +updateIpk(ipkBaru double) void
+    }
+
+    class Dosen {
+        -nidn String
+        -bidangKeahlian String
+        +tampilkanDashboard() void
+        +getRole() String
+        +setujuiEnrollment(enrollment Enrollment) void
+        +tolakEnrollment(enrollment Enrollment, alasan String) void
+        +inputNilai(enrollment Enrollment, nilaiAngka double) Grade
+    }
+
+    class Admin {
+        -kodeAdmin String
+        -divisi String
+        +tampilkanDashboard() void
+        +getRole() String
+        +kelolaCourse(course Course) void
+        +verifikasiBerkas(calon CalonMahasiswa) boolean
+        +konversiKeMahasiswa(calon CalonMahasiswa, prodi ProgramStudi) Mahasiswa
+    }
+
+    class CalonMahasiswa {
+        -nomorPendaftaran String
+        -statusSeleksi String
+        -daftarBerkas List~String~
+        +tampilkanDashboard() void
+        +getRole() String
+        +daftarPMB(prodi ProgramStudi) void
+        +unggahBerkas(namaFile String) void
+        +getStatusSeleksi() String
+    }
+
+    class ProgramStudi {
+        -kodeProdi String
+        -namaProdi String
+        -jenjang String
+        +getInfoProdi() String
+        +tambahDosen(dosen Dosen) void
+        +tambahMahasiswa(mahasiswa Mahasiswa) void
+    }
+
+    class Course {
+        -kodeMK String
+        -namaMK String
+        -sks int
+        -prasyarat List~Course~
+        +getKodeMK() String
+        +getSks() int
+        +getPrasyarat() List~Course~
+        +tambahPrasyarat(course Course) void
+        +getDetail() String
+    }
+
+    class Schedule {
+        -scheduleId String
+        -hari String
+        -jamMulai Time
+        -jamSelesai Time
+        -ruangan String
+        +cekBentrok(other Schedule) boolean
+        +getInfoJadwal() String
+    }
+
+    class Enrollment {
+        -enrollmentId String
+        -semester int
+        -tahunAkademik String
+        -status String
+        +getCourse() Course
+        +getSemester() int
+        +getStatus() String
+        +ubahStatus(statusBaru String) void
+        +setGrade(grade Grade) void
+        +getGrade() Grade
+        +batalkan() void
+    }
+
+    class Grade {
+        -gradeId String
+        -nilaiAngka double
+        -nilaiHuruf String
+        -bobot double
+        +hitungNilaiHuruf() String
+        +hitungBobot() double
+        +isLulus() boolean
+    }
+
+    class Payment {
+        -paymentId String
+        -semester int
+        -tahunAkademik String
+        -jumlah double
+        -tanggalBayar Date
+        -status String
+        +prosesPembayaran(nominal double) boolean
+        +isLunas() boolean
+        +getStatus() String
+    }
+
+    class Attendance {
+        -attendanceId String
+        -tanggal Date
+        -waktuScan DateTime
+        -qrToken String
+        -statusKehadiran String
+        +generateQRToken() String
+        +validasiQR(token String) boolean
+        +catatKehadiran() void
+        +getStatusKehadiran() String
+    }
+
+    class KRSValidator {
+        -maksSks int
+        +validasiBatasSKS(daftarEnrollment List~Enrollment~, sksBaru int) boolean
+        +validasiPrasyarat(course Course, riwayatLulus List~Enrollment~) boolean
+        +validasiJadwalBentrok(jadwalBaru Schedule, jadwalAktif List~Schedule~) boolean
+        +validasiDoubleEnrollment(course Course, daftarEnrollment List~Enrollment~) boolean
+    }
+
+    class TranscriptService {
+        +hitungIPS(enrollments List~Enrollment~, semester int) double
+        +hitungIPK(enrollments List~Enrollment~) double
+        +generateTranskrip(mahasiswa Mahasiswa, enrollments List~Enrollment~) String
+    }
+
+    %% Inheritance (Hierarki User — relasi is-a)
+    User <|-- Mahasiswa
+    User <|-- Dosen
+    User <|-- Admin
+    User <|-- CalonMahasiswa
+
+    %% Composition (Kepemilikan kuat — bagian hilang bila wadah dihapus)
+    Course "1" *-- "1..*" Schedule : memiliki
+    Enrollment "1" *-- "0..1" Grade : menghasilkan
+
+    %% Aggregation (Kepemilikan lemah — bagian tetap hidup bila wadah dihapus)
+    ProgramStudi "0..1" o-- "1..*" Dosen : menaungi
+    ProgramStudi "1" o-- "0..*" Mahasiswa : menaungi
+    ProgramStudi "1" o-- "0..*" Course : kurikulum
+
+    %% Association (Hubungan umum & pemecah many-to-many searah agar bebas siklus)
+    Dosen "1" --> "0..*" Schedule : mengampu
+    Enrollment "0..*" --> "1" Mahasiswa : dimiliki
+    Enrollment "0..*" --> "1" Course : mengambil
+    Payment "0..*" --> "1" Mahasiswa : tagihan
+    Course "0..*" --> "0..*" Course : prasyarat
+    Attendance "0..*" --> "1" Mahasiswa : mencatat
+    Attendance "0..*" --> "1" Schedule : pada jadwal
+
+    %% Dependency (Ketergantungan operasional satu arah — bebas circular dependency)
+    CalonMahasiswa "1" ..> "0..1" Mahasiswa : dikonversi
+    CalonMahasiswa ..> ProgramStudi : memilih
+    Admin ..> CalonMahasiswa : memverifikasi
+    Admin ..> Mahasiswa : menerbitkan NIM
+    Admin ..> Course : mengelola
+    Dosen ..> Enrollment : menyetujui
+    Dosen ..> Grade : menginput
+    KRSValidator ..> Enrollment : memvalidasi
+    KRSValidator ..> Course : cek prasyarat
+    KRSValidator ..> Schedule : cek bentrok
+    TranscriptService ..> Mahasiswa : memperbarui IPK
+    TranscriptService ..> Enrollment : membaca
+    TranscriptService ..> Grade : menghitung

@@ -1,0 +1,109 @@
+%% Class Diagram Awal — Output Mentah AI dari Prompt 1 (Sebelum Iterasi & Revisi Manual)
+%% Catatan: File ini menyimpan hasil asli AI dari Prompt 1 sebagai pembanding before-after.
+
+classDiagram
+    class IAuthenticatable {
+        <<interface>>
+        +login(email String, password String) boolean
+        +logout() void
+    }
+
+    class IPrerequisiteChecker {
+        <<interface>>
+        +isEligible(mahasiswa Mahasiswa, course Course) boolean
+    }
+
+    class IGradeCalculator {
+        <<interface>>
+        +calculateLetterGrade(score float) String
+    }
+
+    class User {
+        <<abstract>>
+        -id String
+        -nama String
+        -email String
+        +login(email String, password String) boolean
+        +logout() void
+        +getRole()* String
+    }
+
+    class Mahasiswa {
+        -nim String
+        -semester int
+        -ipk float
+        +getRole() String
+        +ambilKRS(course Course) Enrollment
+    }
+
+    class Dosen {
+        -nidn String
+        -departemen String
+        +getRole() String
+        +beriNilai(enrollment Enrollment, nilaiAngka float) Grade
+    }
+
+    class Admin {
+        -adminId String
+        +getRole() String
+        +kelolaCourse(course Course) void
+        +verifikasiCalon(calon CalonMahasiswa) Mahasiswa
+    }
+
+    class CalonMahasiswa {
+        -noPendaftaran String
+        -statusSeleksi String
+        +getRole() String
+        +daftarUlang() void
+    }
+
+    class Course {
+        -kode String
+        -nama String
+        -sks int
+        -prasyarat List~Course~
+        +tambahPrasyarat(course Course) void
+        +getDetail() String
+    }
+
+    class Schedule {
+        -hari String
+        -jam String
+        -ruangan String
+        +getJadwal() String
+    }
+
+    class Enrollment {
+        -idEnrollment String
+        -tanggalDaftar Date
+        -status String
+        +validasi(checker IPrerequisiteChecker) boolean
+        +batalkan() void
+    }
+
+    class Grade {
+        -nilaiAngka float
+        -nilaiHuruf String
+        -bobot float
+        +hitungNilai(calculator IGradeCalculator) void
+    }
+
+    IAuthenticatable <|.. User
+    User <|-- Mahasiswa
+    User <|-- Dosen
+    User <|-- Admin
+    User <|-- CalonMahasiswa
+
+    Course "1" *-- "1..*" Schedule : memiliki
+    Enrollment "1" *-- "0..1" Grade : menghasilkan
+
+    Mahasiswa "1" o-- "0..*" Enrollment : mendaftar
+    Course "1" o-- "0..*" Enrollment : diikuti
+    Course "0..*" o-- "0..*" Course : prasyarat
+    Dosen "1" o-- "0..*" Course : mengampu
+
+    Enrollment ..> IPrerequisiteChecker : menggunakan
+    Grade ..> IGradeCalculator : menggunakan
+    Dosen ..> Grade : menginput
+    Admin ..> Course : mengelola
+    Admin ..> CalonMahasiswa : memverifikasi

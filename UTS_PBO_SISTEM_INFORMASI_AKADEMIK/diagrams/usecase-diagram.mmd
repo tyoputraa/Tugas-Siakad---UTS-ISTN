@@ -1,0 +1,123 @@
+%% Use Case Diagram Final — Sistem Akademis Sevima Mini (PBO Minggu 2)
+%% Sinkron dengan Class Diagram, Sequence PMB, dan Sequence KRS (termasuk Menolak Pendaftaran PMB).
+%% Aktor berada di luar System Boundary "Sevima Mini"; semua Use Case berada di dalam boundary.
+%% Arah <<include>>: Base Use Case --> Included Use Case (wajib).
+%% Arah <<extend>>: Extension Use Case --> Base Use Case (kondisional).
+
+flowchart LR
+    %% === AKTOR UTAMA (DI LUAR SYSTEM BOUNDARY) ===
+    A_Mhs["👤 Mahasiswa"]
+    A_Dosen["👤 Dosen / Dosen PA"]
+    A_Admin["👤 Admin Akademik"]
+    A_Camaba["👤 Calon Mahasiswa"]
+
+    %% === SYSTEM BOUNDARY ===
+    subgraph SevimaMini["Sevima Mini"]
+        direction TB
+
+        %% Autentikasi
+        UC_Login(["Login"])
+
+        %% Modul PMB
+        UC_DaftarCamaba(["Mendaftar Calon Mahasiswa"])
+        UC_IsiFormPMB(["Mengisi Formulir PMB"])
+        UC_UploadPMB(["Mengunggah Berkas PMB"])
+        UC_VerifPMB(["Verifikasi Berkas PMB"])
+        UC_ApprovePMB(["Approve Pendaftaran PMB"])
+        UC_TolakPMB(["Menolak Pendaftaran PMB"])
+        UC_BuatMhsNIM(["Membuat Data Mahasiswa Baru & NIM"])
+
+        %% Modul KRS & Jadwal
+        UC_LihatMK(["Melihat Mata Kuliah"])
+        UC_IsiKRS(["Mengisi KRS"])
+        UC_CekPrasyarat(["Cek Prasyarat"])
+        UC_CekSKS(["Cek Batas SKS (Maks 24)"])
+        UC_CekBentrok(["Cek Jadwal Bentrok"])
+        UC_CekDouble(["Cek Pendaftaran Ganda"])
+        UC_ApproveKRS(["Approve KRS"])
+        UC_TolakKRS(["Menolak KRS"])
+        UC_RevisiKRS(["Ajukan Revisi KRS"])
+        UC_LihatJadwal(["Melihat Jadwal Kuliah"])
+
+        %% Modul Nilai & Transkrip
+        UC_InputNilai(["Input Nilai"])
+        UC_DaftarMhs(["Melihat Daftar Mahasiswa"])
+        UC_LihatNilai(["Melihat Nilai"])
+        UC_GenTranskrip(["Generate / Melihat Transkrip"])
+
+        %% Modul Pembayaran SPP
+        UC_BayarSPP(["Melakukan Pembayaran SPP"])
+        UC_BayarDenda(["Bayar Denda Keterlambatan"])
+
+        %% Modul Administrasi Akademik
+        UC_KelolaMhs(["Mengelola Data Mahasiswa"])
+        UC_KelolaMK(["Mengelola Mata Kuliah"])
+        UC_KelolaJadwal(["Mengelola Jadwal"])
+        UC_KelolaAkademik(["Mengelola Data Akademik"])
+
+        %% === RELASI <<include>> (WAJIB: Base -> Included) ===
+        UC_DaftarCamaba -. "«include»" .-> UC_IsiFormPMB
+        UC_DaftarCamaba -. "«include»" .-> UC_UploadPMB
+        UC_ApprovePMB -. "«include»" .-> UC_BuatMhsNIM
+        UC_IsiKRS -. "«include»" .-> UC_CekPrasyarat
+        UC_IsiKRS -. "«include»" .-> UC_CekSKS
+        UC_IsiKRS -. "«include»" .-> UC_CekBentrok
+        UC_IsiKRS -. "«include»" .-> UC_CekDouble
+
+        %% === RELASI <<extend>> (KONDISIONAL: Extension -> Base) ===
+        UC_RevisiKRS -. "«extend»" .-> UC_ApproveKRS
+        UC_BayarDenda -. "«extend»" .-> UC_BayarSPP
+    end
+
+    %% === AKTOR SISTEM SEKUNDER (DI LUAR SYSTEM BOUNDARY) ===
+    A_SysPMB["⚙ Sistem PMB"]
+
+    %% === ASOSIASI AKTOR: MAHASISWA ===
+    A_Mhs --- UC_Login
+    A_Mhs --- UC_LihatMK
+    A_Mhs --- UC_IsiKRS
+    A_Mhs --- UC_LihatJadwal
+    A_Mhs --- UC_LihatNilai
+    A_Mhs --- UC_GenTranskrip
+    A_Mhs --- UC_BayarSPP
+    A_Mhs --- UC_RevisiKRS
+    A_Mhs --- UC_BayarDenda
+
+    %% === ASOSIASI AKTOR: DOSEN / DOSEN PA ===
+    A_Dosen --- UC_Login
+    A_Dosen --- UC_ApproveKRS
+    A_Dosen --- UC_TolakKRS
+    A_Dosen --- UC_InputNilai
+    A_Dosen --- UC_DaftarMhs
+
+    %% === ASOSIASI AKTOR: ADMIN AKADEMIK ===
+    A_Admin --- UC_Login
+    A_Admin --- UC_KelolaMhs
+    A_Admin --- UC_KelolaMK
+    A_Admin --- UC_KelolaJadwal
+    A_Admin --- UC_KelolaAkademik
+    A_Admin --- UC_VerifPMB
+    A_Admin --- UC_ApprovePMB
+    A_Admin --- UC_TolakPMB
+
+    %% === ASOSIASI AKTOR: CALON MAHASISWA ===
+    A_Camaba --- UC_DaftarCamaba
+
+    %% === ASOSIASI AKTOR: SISTEM PMB ===
+    UC_DaftarCamaba --- A_SysPMB
+    UC_VerifPMB --- A_SysPMB
+    UC_BuatMhsNIM --- A_SysPMB
+
+    %% === STYLING UML ===
+    classDef actor fill:#dbeafe,stroke:#1d4ed8,stroke-width:2px,color:#1e3a8a,font-weight:bold
+    classDef sysactor fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#92400e,font-weight:bold
+    classDef usecase fill:#ffffff,stroke:#334155,stroke-width:1.5px,color:#0f172a
+    classDef subuc fill:#f0fdf4,stroke:#15803d,stroke-width:1.5px,color:#14532d
+    classDef extuc fill:#fff7ed,stroke:#c2410c,stroke-width:1.5px,color:#7c2d12
+
+    class A_Mhs,A_Dosen,A_Admin,A_Camaba actor
+    class A_SysPMB sysactor
+    class UC_Login,UC_DaftarCamaba,UC_VerifPMB,UC_ApprovePMB,UC_TolakPMB,UC_LihatMK,UC_IsiKRS,UC_ApproveKRS,UC_TolakKRS,UC_LihatJadwal,UC_InputNilai,UC_DaftarMhs,UC_LihatNilai,UC_GenTranskrip,UC_BayarSPP,UC_KelolaMhs,UC_KelolaMK,UC_KelolaJadwal,UC_KelolaAkademik usecase
+    class UC_IsiFormPMB,UC_UploadPMB,UC_BuatMhsNIM,UC_CekPrasyarat,UC_CekSKS,UC_CekBentrok,UC_CekDouble subuc
+    class UC_RevisiKRS,UC_BayarDenda extuc
+    style SevimaMini fill:#f8fafc,stroke:#0f172a,stroke-width:2px,stroke-dasharray: 6 4
