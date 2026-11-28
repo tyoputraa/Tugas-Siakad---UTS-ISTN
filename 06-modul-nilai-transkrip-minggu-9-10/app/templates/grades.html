@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/input-nilai" class="btn btn-primary">+ Input Nilai Baru</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Daftar Nilai Mahasiswa</h3>
+      <p class="card-subtitle">Filter berdasarkan mahasiswa, mata kuliah, semester, atau nilai huruf — setiap edit otomatis masuk audit trail</p>
+    </div>
+    <span class="badge badge-navy" id="grade-count-badge">0 Nilai</span>
+  </div>
+
+  <div class="filter-bar">
+    <input type="text" id="fg-search" class="form-control" placeholder="Cari NIM, nama, kode/nama MK..." oninput="loadGrades()">
+    <select id="fg-nim" class="form-select" onchange="loadGrades()">
+      <option value="">Semua Mahasiswa</option>
+      {% for s in students %}
+      <option value="{{ s.nim }}" {% if selected_nim == s.nim %}selected{% endif %}>{{ s.nim }} — {{ s.name }}</option>
+      {% endfor %}
+    </select>
+    <select id="fg-course" class="form-select" onchange="loadGrades()">
+      <option value="">Semua Mata Kuliah</option>
+      {% for c in courses %}
+      <option value="{{ c.id }}">{{ c.code }} — {{ c.name }}</option>
+      {% endfor %}
+    </select>
+    <select id="fg-semester" class="form-select" onchange="loadGrades()">
+      <option value="">Semua Semester</option>
+      {% for sem in semesters %}
+      <option value="{{ sem.id }}">{{ sem.name }}</option>
+      {% endfor %}
+    </select>
+    <select id="fg-letter" class="form-select" onchange="loadGrades()" style="min-width:120px; flex:0 1 130px;">
+      <option value="">Semua Nilai</option>
+      <option value="A">Nilai A</option>
+      <option value="B">Nilai B</option>
+      <option value="C">Nilai C</option>
+      <option value="D">Nilai D</option>
+      <option value="E">Nilai E</option>
+    </select>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Mahasiswa</th>
+          <th>Mata Kuliah</th>
+          <th class="text-center">SKS</th>
+          <th>Semester</th>
+          <th class="text-center">Presensi</th>
+          <th class="text-center">Nilai</th>
+          <th class="text-right">Mutu</th>
+          <th class="text-center">Status</th>
+          <th>Penginput</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="grades-tbody">
+        <tr><td colspan="10" class="empty-state">Memuat daftar nilai...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- MODAL EDIT NILAI (DENGAN AUDIT TRAIL) -->
+<div id="edit-grade-modal" class="modal-backdrop">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3>Edit Nilai Mahasiswa (Tercatat di Audit Trail)</h3>
+      <button type="button" class="modal-close" onclick="closeModal('edit-grade-modal')">&times;</button>
+    </div>
+    <form id="edit-grade-form">
+      <div class="modal-body stack-20" style="gap:14px;">
+        <input type="hidden" id="eg-id">
+
+        <div id="eg-context-box" style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:12px 14px; font-size:13px;">
+        </div>
+
+        <div id="eg-error" class="alert alert-danger" style="display:none;"></div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="eg-letter">Nilai Huruf Baru <span class="req">*</span></label>
+            <select id="eg-letter" class="form-select" required>
+              {% for g in rules.grade_scale %}
+              <option value="{{ g.letter }}">{{ g.letter }} ({{ "%.2f"|format(g.numeric) }}) — {{ g.description }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="eg-attendance">Presensi (%) <span class="req">*</span></label>
+            <input type="number" id="eg-attendance" class="form-control mono" min="0" max="100" step="0.5" required>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="eg-changed-by">Diubah Oleh (Dosen / Admin) <span class="req">*</span></label>
+            <input type="text" id="eg-changed-by" class="form-control" value="{{ actor.full_name }}" required>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="eg-reason">Alasan Perubahan Nilai <span class="req">*</span></label>
+            <textarea id="eg-reason" class="form-textarea" rows="3" placeholder="Jelaskan alasan revisi nilai (misal: koreksi nilai UAS, perbaikan nilai praktikum)..." required minlength="3"></textarea>
+            <span class="form-hint">Alasan ini akan disimpan permanen ke tabel <code>grade_history</code> melalui database trigger.</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('edit-grade-modal')">Batal</button>
+        <button type="submit" id="eg-submit" class="btn btn-primary">Simpan Perubahan &amp; Catat Audit</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let gradesCache = [];
+
+async function loadGrades() {
+  const params = new URLSearchParams();
+  const q = document.getElementById("fg-search").value.trim();
+  const nim = document.getElementById("fg-nim").value;
+  const cid = document.getElementById("fg-course").value;
+  const sid = document.getElementById("fg-semester").value;
+  const lg = document.getElementById("fg-letter").value;
+  if (q) params.set("search", q);
+  if (nim) params.set("nim", nim);
+  if (cid) params.set("course_id", cid);
+  if (sid) params.set("semester_id", sid);
+  if (lg) params.set("letter_grade", lg);
+
+  try {
+    const res = await apiFetch("/api/grades?" + params.toString());
+    gradesCache = res.items;
+    document.getElementById("grade-count-badge").textContent = `${res.total} Nilai`;
+    const tbody = document.getElementById("grades-tbody");
+    if (!res.items.length) {
+      tbody.innerHTML = `<tr><td colspan="10" class="empty-state">Tidak ada data nilai yang cocok dengan filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = res.items.map((g) => `
+      <tr>
+        <td>
+          <div style="font-weight:600;">${esc(g.student_name)}</div>
+          <div class="mono" style="font-size:11.5px; color:var(--text-muted);">${esc(g.nim)} • IPK: <strong>${fmtNum(g.student_ipk)}</strong></div>
+        </td>
+        <td>
+          <div style="font-weight:600;">${esc(g.course_code)} — ${esc(g.course_name)}</div>
+        </td>
+        <td class="text-center mono">${g.sks}</td>
+        <td>${esc(g.semester_name)}</td>
+        <td class="text-center mono">${g.attendance_pct.toFixed(1)}%</td>
+        <td class="text-center">
+          ${gradeBadgeHtml(g.letter_grade)}
+          <div class="mono" style="font-size:11px; color:var(--text-muted); margin-top:2px;">${fmtNum(g.numeric_grade)}</div>
+        </td>
+        <td class="text-right mono" style="font-weight:700;">${fmtNum(g.mutu)}</td>
+        <td class="text-center">
+          ${g.is_passed
+            ? '<span class="badge badge-emerald">Lulus</span>'
+            : '<span class="badge badge-rose">Tidak Lulus</span>'}
+        </td>
+        <td style="font-size:12px; color:var(--text-secondary);">
+          ${esc(g.last_changed_by || g.input_by)}
+          ${g.last_changed_by ? '<div style="font-size:10.5px; color:var(--indigo-600);">Pernah direvisi</div>' : ''}
+        </td>
+        <td class="text-right" style="white-space:nowrap;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="openEditGrade(${g.id})">Edit</button>
+          <a href="/audit-trail?nim=${encodeURIComponent(g.nim)}" class="btn btn-sm btn-outline" title="Riwayat Perubahan">Audit</a>
+          <button type="button" class="btn btn-sm btn-danger-soft" onclick="deleteGrade(${g.id}, '${esc(g.course_code)}')">Hapus</button>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast("Gagal memuat daftar nilai: " + err.message, "error");
+  }
+}
+
+function openEditGrade(id) {
+  const g = gradesCache.find((x) => x.id === id);
+  if (!g) return;
+  document.getElementById("eg-id").value = g.id;
+  document.getElementById("eg-letter").value = g.letter_grade;
+  document.getElementById("eg-attendance").value = g.attendance_pct;
+  document.getElementById("eg-reason").value = "";
+  document.getElementById("eg-error").style.display = "none";
+  document.getElementById("eg-context-box").innerHTML = `
+    <div><strong>Mahasiswa:</strong> ${esc(g.student_name)} (<span class="mono">${esc(g.nim)}</span>)</div>
+    <div><strong>Mata Kuliah:</strong> ${esc(g.course_code)} — ${esc(g.course_name)} (${g.sks} SKS) • ${esc(g.semester_name)}</div>
+    <div style="margin-top:6px;"><strong>Nilai Saat Ini:</strong> ${gradeBadgeHtml(g.letter_grade)} <span class="mono">(${fmtNum(g.numeric_grade)})</span></div>
+  `;
+  openModal("edit-grade-modal");
+}
+
+document.getElementById("edit-grade-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("eg-id").value;
+  const errBox = document.getElementById("eg-error");
+  const btn = document.getElementById("eg-submit");
+  errBox.style.display = "none";
+
+  const payload = {
+    letter_grade: document.getElementById("eg-letter").value,
+    attendance_pct: Number(document.getElementById("eg-attendance").value),
+    changed_by: document.getElementById("eg-changed-by").value.trim(),
+    reason: document.getElementById("eg-reason").value.trim(),
+  };
+
+  btn.disabled = true;
+  btn.textContent = "Menyimpan...";
+  try {
+    const res = await apiFetch(`/api/grades/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    showToast(res.message, "success", 5000);
+    closeModal("edit-grade-modal");
+    loadGrades();
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.style.display = "flex";
+    showToast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Simpan Perubahan & Catat Audit";
+  }
+});
+
+async function deleteGrade(id, code) {
+  if (!confirm(`Hapus nilai mata kuliah ${code}? IPK mahasiswa akan dihitung ulang otomatis.`)) return;
+  try {
+    const res = await apiFetch(`/api/grades/${id}`, { method: "DELETE" });
+    showToast(res.message, "success");
+    loadGrades();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+loadGrades();
+</script>
+{% endblock %}

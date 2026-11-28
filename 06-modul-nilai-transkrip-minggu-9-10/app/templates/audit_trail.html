@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/daftar-nilai" class="btn btn-outline">Edit Nilai di Daftar Nilai</a>
+{% endblock %}
+
+{% block content %}
+<div class="stack-20">
+  <div class="alert alert-info">
+    <div>
+      <strong>Mekanisme Database Trigger, Immutability &amp; View Aktif:</strong>
+      Setiap <code>UPDATE</code> pada tabel <code>grades</code> direkam secara atomik oleh SQLite trigger
+      <code>trg_grades_after_update</code> ke tabel <code>grade_history</code>, dilindungi trigger
+      <code>trg_grade_history_prevent_update</code> agar tidak dapat dimanipulasi (hanya-baca), dan
+      ditampilkan langsung dari database view <code>v_student_grade_history</code>.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Log Riwayat Perubahan Nilai</h3>
+        <p class="card-subtitle">Filter riwayat audit trail berdasarkan mahasiswa (NIM), mata kuliah, semester, atau rentang tanggal perubahan</p>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span class="badge badge-emerald">Permanen • Read-Only</span>
+        <span class="badge badge-navy" id="audit-count-badge">0 Perubahan</span>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <input type="text" id="au-search" class="form-control" placeholder="Cari alasan, nama, NIM, MK, pengubah..." oninput="loadAuditTrail()">
+      <select id="au-nim" class="form-select" onchange="loadAuditTrail()">
+        <option value="">Semua Mahasiswa</option>
+        {% for s in students %}
+        <option value="{{ s.nim }}" {% if selected_nim == s.nim %}selected{% endif %}>{{ s.nim }} — {{ s.name }}</option>
+        {% endfor %}
+      </select>
+      <select id="au-course" class="form-select" onchange="loadAuditTrail()">
+        <option value="">Semua Mata Kuliah</option>
+        {% for c in courses %}
+        <option value="{{ c.id }}">{{ c.code }} — {{ c.name }}</option>
+        {% endfor %}
+      </select>
+      <select id="au-semester" class="form-select" onchange="loadAuditTrail()">
+        <option value="">Semua Semester</option>
+        {% for sem in semesters %}
+        <option value="{{ sem.id }}">{{ sem.name }}</option>
+        {% endfor %}
+      </select>
+      <input type="date" id="au-date-from" class="form-control" title="Dari tanggal perubahan" aria-label="Dari tanggal perubahan" onchange="loadAuditTrail()" style="min-width:145px; flex:0 1 155px;">
+      <input type="date" id="au-date-to" class="form-control" title="Sampai tanggal perubahan" aria-label="Sampai tanggal perubahan" onchange="loadAuditTrail()" style="min-width:145px; flex:0 1 155px;">
+      <button type="button" class="btn btn-sm btn-outline" onclick="resetAuditFilters()">Reset Filter</button>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>ID Log</th>
+            <th>Waktu Perubahan</th>
+            <th>Mahasiswa</th>
+            <th>Mata Kuliah &amp; Semester</th>
+            <th>Nilai Lama → Nilai Baru</th>
+            <th>Diubah Oleh</th>
+            <th>Alasan Perubahan</th>
+          </tr>
+        </thead>
+        <tbody id="audit-tbody">
+          <tr><td colspan="7" class="empty-state">Memuat riwayat perubahan nilai...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function resetAuditFilters() {
+  document.getElementById("au-search").value = "";
+  document.getElementById("au-nim").value = "";
+  document.getElementById("au-course").value = "";
+  document.getElementById("au-semester").value = "";
+  document.getElementById("au-date-from").value = "";
+  document.getElementById("au-date-to").value = "";
+  loadAuditTrail();
+}
+
+async function loadAuditTrail() {
+  const params = new URLSearchParams();
+  const q = document.getElementById("au-search").value.trim();
+  const nim = document.getElementById("au-nim").value;
+  const cid = document.getElementById("au-course").value;
+  const sid = document.getElementById("au-semester").value;
+  const df = document.getElementById("au-date-from").value;
+  const dt = document.getElementById("au-date-to").value;
+  if (q) params.set("search", q);
+  if (nim) params.set("nim", nim);
+  if (cid) params.set("course_id", cid);
+  if (sid) params.set("semester_id", sid);
+  if (df) params.set("date_from", df);
+  if (dt) params.set("date_to", dt);
+
+  try {
+    const res = await apiFetch("/api/audit-trail?" + params.toString());
+    document.getElementById("audit-count-badge").textContent = `${res.total} Perubahan`;
+    const tbody = document.getElementById("audit-tbody");
+    if (!res.items.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Tidak ada catatan perubahan nilai yang sesuai dengan filter.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = res.items.map((a) => `
+      <tr>
+        <td class="mono" style="color:var(--text-muted);">#${a.id}</td>
+        <td class="mono" style="font-size:12px; white-space:nowrap;">${esc(a.changed_at)}</td>
+        <td>
+          <div style="font-weight:600;">${esc(a.student_name)}</div>
+          <div class="mono" style="font-size:11.5px; color:var(--text-muted);">${esc(a.nim)} • ${esc(a.program_studi)}</div>
+        </td>
+        <td>
+          <div style="font-weight:600;">${esc(a.course_code)} — ${esc(a.course_name)} (${a.sks} SKS)</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">${esc(a.semester_name)}</div>
+        </td>
+        <td>
+          <div class="diff-box">
+            <span class="diff-old mono">${esc(a.old_value)}</span>
+            <span>→</span>
+            <span class="diff-new mono">${esc(a.new_value)}</span>
+          </div>
+        </td>
+        <td style="font-weight:600; color:var(--navy-900);">${esc(a.changed_by)}</td>
+        <td style="max-width:300px; color:var(--text-secondary);">${esc(a.reason)}</td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast("Gagal memuat riwayat perubahan nilai: " + err.message, "error");
+  }
+}
+
+loadAuditTrail();
+</script>
+{% endblock %}

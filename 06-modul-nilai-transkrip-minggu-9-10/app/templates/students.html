@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary" onclick="openAddStudent()">+ Tambah Mahasiswa</button>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Daftar Mahasiswa Terdaftar</h3>
+      <p class="card-subtitle">Total SKS dan IPK diperbarui otomatis setiap kali nilai ditambahkan atau diubah</p>
+    </div>
+    <span class="badge badge-navy" id="student-count-badge">0 Mahasiswa</span>
+  </div>
+
+  <div class="filter-bar">
+    <input type="text" id="filter-search" class="form-control" placeholder="Cari NIM, nama, atau prodi..." oninput="loadStudents()">
+    <select id="filter-prodi" class="form-select" onchange="loadStudents()">
+      <option value="">Semua Program Studi</option>
+      <option value="Teknik Informatika">Teknik Informatika</option>
+      <option value="Sistem Informasi">Sistem Informasi</option>
+      <option value="Rekayasa Perangkat Lunak">Rekayasa Perangkat Lunak</option>
+    </select>
+    <select id="filter-status" class="form-select" onchange="loadStudents()">
+      <option value="">Semua Status</option>
+      <option value="Aktif">Aktif</option>
+      <option value="Cuti">Cuti</option>
+      <option value="Lulus">Lulus</option>
+    </select>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>NIM</th>
+          <th>Nama Mahasiswa</th>
+          <th>Program Studi</th>
+          <th class="text-center">Angkatan</th>
+          <th class="text-center">SKS Lulus</th>
+          <th class="text-center">IPK</th>
+          <th>Predikat</th>
+          <th class="text-center">Status</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="students-tbody">
+        <tr><td colspan="9" class="empty-state">Memuat data mahasiswa...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- MODAL TAMBAH / EDIT MAHASISWA -->
+<div id="student-modal" class="modal-backdrop">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="student-modal-title">Tambah Mahasiswa Baru</h3>
+      <button type="button" class="modal-close" onclick="closeModal('student-modal')">&times;</button>
+    </div>
+    <form id="student-form">
+      <div class="modal-body">
+        <input type="hidden" id="st-id">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="st-nim">NIM <span class="req">*</span></label>
+            <input type="text" id="st-nim" class="form-control mono" placeholder="contoh: 251636009" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="st-angkatan">Angkatan <span class="req">*</span></label>
+            <input type="number" id="st-angkatan" class="form-control" min="2000" max="2035" value="2025" required>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="st-name">Nama Lengkap <span class="req">*</span></label>
+            <input type="text" id="st-name" class="form-control" placeholder="Nama lengkap mahasiswa" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="st-prodi">Program Studi <span class="req">*</span></label>
+            <input type="text" id="st-prodi" class="form-control" list="prodi-list" placeholder="Teknik Informatika" required>
+            <datalist id="prodi-list">
+              <option value="Teknik Informatika">
+              <option value="Sistem Informasi">
+              <option value="Rekayasa Perangkat Lunak">
+              <option value="Ilmu Komputer">
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="st-status">Status</label>
+            <select id="st-status" class="form-select">
+              <option value="Aktif">Aktif</option>
+              <option value="Cuti">Cuti</option>
+              <option value="Lulus">Lulus</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="st-email">Email Mahasiswa</label>
+            <input type="email" id="st-email" class="form-control" placeholder="nama@student.utn.ac.id">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('student-modal')">Batal</button>
+        <button type="submit" class="btn btn-primary" id="st-submit-btn">Simpan Data</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let studentsCache = [];
+
+async function loadStudents() {
+  const params = new URLSearchParams();
+  const q = document.getElementById("filter-search").value.trim();
+  const prodi = document.getElementById("filter-prodi").value;
+  const status = document.getElementById("filter-status").value;
+  if (q) params.set("search", q);
+  if (prodi) params.set("program_studi", prodi);
+  if (status) params.set("status", status);
+
+  try {
+    const res = await apiFetch("/api/students?" + params.toString());
+    studentsCache = res.items;
+    document.getElementById("student-count-badge").textContent = `${res.total} Mahasiswa`;
+    const tbody = document.getElementById("students-tbody");
+    if (!res.items.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="empty-state">Tidak ada mahasiswa yang cocok dengan filter.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = res.items.map((s) => `
+      <tr>
+        <td class="mono" style="font-weight:700; color:var(--navy-900);">${esc(s.nim)}</td>
+        <td>
+          <div style="font-weight:600;">${esc(s.name)}</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">${esc(s.email || '-')}</div>
+        </td>
+        <td>${esc(s.program_studi)}</td>
+        <td class="text-center mono">${s.angkatan}</td>
+        <td class="text-center mono">${s.total_sks}</td>
+        <td class="text-center mono" style="font-weight:800;">${s.ipk_formatted}</td>
+        <td>${predicateBadgeHtml(s.predikat, s.predicate_badge)}</td>
+        <td class="text-center"><span class="badge badge-${s.status === 'Aktif' ? 'emerald' : 'slate'}">${esc(s.status)}</span></td>
+        <td class="text-right" style="white-space:nowrap;">
+          <a href="/transkrip?nim=${encodeURIComponent(s.nim)}" class="btn btn-sm btn-outline" title="Lihat Transkrip">Transkrip</a>
+          <button type="button" class="btn btn-sm btn-outline" onclick="openEditStudent(${s.id})">Edit</button>
+          <button type="button" class="btn btn-sm btn-danger-soft" onclick="deleteStudent(${s.id}, '${esc(s.name)}')">Hapus</button>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast("Gagal memuat data mahasiswa: " + err.message, "error");
+  }
+}
+
+function openAddStudent() {
+  document.getElementById("student-modal-title").textContent = "Tambah Mahasiswa Baru";
+  document.getElementById("st-id").value = "";
+  document.getElementById("st-nim").value = "";
+  document.getElementById("st-nim").disabled = false;
+  document.getElementById("st-name").value = "";
+  document.getElementById("st-prodi").value = "Teknik Informatika";
+  document.getElementById("st-angkatan").value = "2025";
+  document.getElementById("st-status").value = "Aktif";
+  document.getElementById("st-email").value = "";
+  openModal("student-modal");
+}
+
+function openEditStudent(id) {
+  const s = studentsCache.find((x) => x.id === id);
+  if (!s) return;
+  document.getElementById("student-modal-title").textContent = `Edit Mahasiswa — ${s.nim}`;
+  document.getElementById("st-id").value = s.id;
+  document.getElementById("st-nim").value = s.nim;
+  document.getElementById("st-nim").disabled = true;
+  document.getElementById("st-name").value = s.name;
+  document.getElementById("st-prodi").value = s.program_studi;
+  document.getElementById("st-angkatan").value = s.angkatan;
+  document.getElementById("st-status").value = s.status;
+  document.getElementById("st-email").value = s.email || "";
+  openModal("student-modal");
+}
+
+document.getElementById("student-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("st-id").value;
+  const payload = {
+    nim: document.getElementById("st-nim").value.trim(),
+    name: document.getElementById("st-name").value.trim(),
+    program_studi: document.getElementById("st-prodi").value.trim(),
+    angkatan: Number(document.getElementById("st-angkatan").value),
+    status: document.getElementById("st-status").value,
+    email: document.getElementById("st-email").value.trim() || null,
+  };
+  try {
+    const res = id
+      ? await apiFetch(`/api/students/${id}`, { method: "PUT", body: JSON.stringify(payload) })
+      : await apiFetch("/api/students", { method: "POST", body: JSON.stringify(payload) });
+    showToast(res.message, "success");
+    closeModal("student-modal");
+    loadStudents();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function deleteStudent(id, name) {
+  if (!confirm(`Hapus mahasiswa "${name}" beserta seluruh riwayat nilainya?`)) return;
+  try {
+    const res = await apiFetch(`/api/students/${id}`, { method: "DELETE" });
+    showToast(res.message, "success");
+    loadStudents();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+loadStudents();
+</script>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/transcript.css">
+{% endblock %}
+
+{% block topbar_actions %}
+{% if transcript %}
+<a href="/transkrip/{{ transcript.student.nim }}/print" target="_blank" class="btn btn-outline">Preview HTML / Cetak</a>
+<a href="/api/transcripts/{{ transcript.student.nim }}/pdf" class="btn btn-emerald" id="btn-download-pdf">
+  ↓ Unduh PDF Resmi
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="stack-20">
+  <!-- PEMILIH MAHASISWA -->
+  <div class="card">
+    <div class="card-body" style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:14px;">
+      <form method="get" action="/transkrip" style="display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; flex:1;">
+        <div class="form-group" style="flex:1; min-width:280px;">
+          <label class="form-label" for="tr-nim">Pilih Mahasiswa berdasarkan NIM</label>
+          <select id="tr-nim" name="nim" class="form-select" onchange="this.form.submit()">
+            {% for s in students %}
+            <option value="{{ s.nim }}" {% if selected_nim == s.nim %}selected{% endif %}>
+              {{ s.nim }} — {{ s.name }} ({{ s.program_studi }}, IPK {{ "%.2f"|format(s.ipk) }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Tampilkan Transkrip</button>
+      </form>
+
+      {% if transcript %}
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/kalkulator-ipk?nim={{ transcript.student.nim }}" class="btn btn-outline">Rincian IPS/IPK</a>
+        <a href="/api/transcripts/{{ transcript.student.nim }}/pdf" class="btn btn-gold">
+          Unduh Transkrip PDF ({{ transcript.student.nim }})
+        </a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not transcript %}
+  <div class="alert alert-warning">
+    <div>Data mahasiswa belum ditemukan. Silakan pilih mahasiswa dari daftar di atas.</div>
+  </div>
+  {% else %}
+    {% if transcript.warnings %}
+    <div class="alert alert-warning">
+      <div>
+        <strong>Perhatian Kelengkapan Data Mahasiswa:</strong>
+        <ul style="margin:6px 0 0 18px; padding:0;">
+          {% for w in transcript.warnings %}
+          <li>{{ w }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- PRATINJAU DOKUMEN RESMI A4 (DINAMIS DARI DATABASE) -->
+    <div class="transcript-paper-wrapper">
+      {% include "transcript_pdf.html" %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

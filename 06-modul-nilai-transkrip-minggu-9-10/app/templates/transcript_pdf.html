@@ -1,0 +1,172 @@
+{% if standalone %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Transkrip Akademik — {{ transcript.student.nim }} {{ transcript.student.name }}</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/transcript.css">
+</head>
+<body style="background:#dbe3ec; padding:12px;">
+  <div class="tr-print-toolbar">
+    <a href="/transkrip?nim={{ transcript.student.nim }}" class="btn btn-outline">← Kembali ke Dashboard</a>
+    <div style="display:flex; gap:10px;">
+      <button type="button" class="btn btn-outline" onclick="window.print()">Cetak Browser (Print)</button>
+      <a href="/api/transcripts/{{ transcript.student.nim }}/pdf" class="btn btn-primary">Unduh PDF Resmi</a>
+    </div>
+  </div>
+{% endif %}
+
+<article class="transcript-sheet">
+  <!-- HEADER RESMI -->
+  <header class="tr-header">
+    <div class="tr-logo">
+      <img src="/static/img/logo_universitas.svg" alt="Logo Universitas">
+    </div>
+    <div class="tr-inst-center">
+      <h1 class="tr-uni-name">{{ transcript.institution.university_name }}</h1>
+      <div class="tr-fac-name">{{ transcript.institution.faculty_name }}</div>
+      <p class="tr-uni-addr">{{ transcript.institution.university_address }}</p>
+    </div>
+    <div></div>
+  </header>
+
+  <div class="tr-double-rule"></div>
+
+  <h2 class="tr-doc-title">TRANSKRIP AKADEMIK</h2>
+  <div class="tr-doc-no">Nomor Dokumen: {{ transcript.document_number }}</div>
+
+  <!-- BIODATA MAHASISWA -->
+  <table class="tr-biodata">
+    <tr>
+      <td class="lbl">NIM</td>
+      <td class="val mono">: <strong>{{ transcript.student.nim }}</strong></td>
+      <td class="lbl">Program Studi</td>
+      <td class="val">: {{ transcript.student.program_studi }}</td>
+    </tr>
+    <tr>
+      <td class="lbl">Nama Mahasiswa</td>
+      <td class="val">: <strong>{{ transcript.student.name }}</strong></td>
+      <td class="lbl">Angkatan</td>
+      <td class="val mono">: {{ transcript.student.angkatan }}</td>
+    </tr>
+    <tr>
+      <td class="lbl">Status</td>
+      <td class="val">: {{ transcript.student.status }}</td>
+      <td class="lbl">Tanggal Terbit</td>
+      <td class="val">: {{ transcript.institution.issued_date }}</td>
+    </tr>
+  </table>
+
+  <!-- TABEL AKADEMIK PER SEMESTER -->
+  {% if not transcript.semesters %}
+  <div style="border:1px solid #bcccdc; padding:26px; text-align:center; color:#52606d; margin-bottom:18px; background:#f8fafc;">
+    Belum terdapat riwayat nilai mata kuliah pada database untuk mahasiswa ini.
+  </div>
+  {% else %}
+    {% for sem in transcript.semesters %}
+    <section class="tr-semester-block">
+      <div class="tr-semester-bar">
+        <span>Semester: {{ sem.semester_name }} ({{ sem.semester_code }})</span>
+        <span class="mono">IPS Semester: {{ sem.ips_formatted }}</span>
+      </div>
+      <table class="tr-table">
+        <thead>
+          <tr>
+            <th style="width:7%;">No</th>
+            <th style="width:14%;">Kode MK</th>
+            <th class="left" style="width:45%;">Nama MK</th>
+            <th style="width:9%;">SKS</th>
+            <th style="width:13%;">Nilai</th>
+            <th style="width:12%;">Mutu</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in sem.courses %}
+          <tr>
+            <td class="center mono">{{ c.no }}</td>
+            <td class="center mono">{{ c.kode_mk }}</td>
+            <td>
+              {{ c.nama_mk }}
+              {% if c.is_retake %}<strong>*</strong>{% endif %}
+              {% if not c.is_passed %}<strong>**</strong>{% endif %}
+            </td>
+            <td class="center mono">{{ c.sks }}</td>
+            <td class="center mono"><strong>{{ c.nilai_huruf }}</strong> ({{ "%.2f"|format(c.nilai_angka) }})</td>
+            <td class="right mono">{{ "%.2f"|format(c.mutu) }}</td>
+          </tr>
+          {% endfor %}
+          <tr class="subtotal-row">
+            <td colspan="3" class="right">Subtotal Semester (SKS Lulus: {{ sem.sks_passed }} / Diambil: {{ sem.sks_taken }})</td>
+            <td class="center mono">{{ sem.sks_passed }}</td>
+            <td class="center mono">IPS: {{ sem.ips_formatted }}</td>
+            <td class="right mono">{{ "%.2f"|format(sem.mutu_total) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+    {% endfor %}
+  {% endif %}
+
+  {% if transcript.has_retake or transcript.has_failed %}
+  <div class="tr-footnotes">
+    {% if transcript.has_retake %}
+    <div>* Mata kuliah diulang pada lebih dari satu semester; perhitungan IPK menggunakan nilai tertinggi.</div>
+    {% endif %}
+    {% if transcript.has_failed %}
+    <div>** Mata kuliah belum lulus (nilai &lt; D / 2.00); tidak diperhitungkan dalam total SKS lulus dan IPK.</div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- SUMMARY -->
+  <table class="tr-summary-box">
+    <thead>
+      <tr>
+        <th colspan="4">RINGKASAN PRESTASI AKADEMIK</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="width:22%; font-weight:700;">Total SKS Lulus</td>
+        <td style="width:25%;" class="mono">: <strong>{{ transcript.summary.total_sks }} SKS</strong></td>
+        <td style="width:28%; font-weight:700;">Indeks Prestasi Kumulatif (IPK)</td>
+        <td style="width:25%;" class="mono ipk-big">: {{ transcript.summary.ipk_formatted }}</td>
+      </tr>
+      <tr>
+        <td style="font-weight:700;">Total Bobot Mutu</td>
+        <td class="mono">: {{ "%.2f"|format(transcript.summary.total_mutu) }}</td>
+        <td style="font-weight:700;">Predikat Kelulusan</td>
+        <td>: <strong>{{ transcript.summary.predikat }}</strong></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- FOOTER RESMI -->
+  <footer class="tr-footer">
+    <div class="tr-stamp-area">
+      <div class="tr-stamp-caption">Area Stempel Universitas</div>
+      <div class="tr-stamp-circle">
+        <span>STEMPEL RESMI</span>
+        <strong>UTN</strong>
+        <span>UNIVERSITAS</span>
+      </div>
+    </div>
+
+    <div class="tr-sign-area">
+      <div>{{ transcript.institution.issued_place }}, {{ transcript.institution.issued_date }}</div>
+      <div>{{ transcript.institution.dean_title }}</div>
+      <div class="tr-sign-space">
+        <img src="/static/img/ttd_dekan.svg" alt="Tanda Tangan Dekan" class="tr-sign-img">
+      </div>
+      <div class="tr-dean-name">{{ transcript.institution.dean_name }}</div>
+      <div class="mono" style="font-size:11px;">NIP. {{ transcript.institution.dean_nip }}</div>
+    </div>
+  </footer>
+</article>
+
+{% if standalone %}
+</body>
+</html>
+{% endif %}

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ page_title }} - {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
+
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon">SPP</div>
+        <div>
+          <div class="brand-title">SIM Keuangan SPP</div>
+          <div class="brand-sub">Modul Keuangan • PBO 11</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        {% if user.role == 'admin' %}
+          <div class="nav-section-label">Keuangan &amp; Analitik</div>
+          <a href="/" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+            <span class="nav-icon">📊</span> Dashboard Keuangan
+          </a>
+          <a href="/ai-report" class="nav-link {% if active_page == 'ai-report' %}active{% endif %}">
+            <span class="nav-icon">🤖</span> AI Financial Report
+          </a>
+
+          <div class="nav-section-label">Tagihan &amp; Transaksi</div>
+          <a href="/billings" class="nav-link {% if active_page in ['billings', 'billing-detail'] %}active{% endif %}">
+            <span class="nav-icon">🧾</span> Daftar Tagihan
+          </a>
+          <a href="/payments" class="nav-link {% if active_page == 'payments' %}active{% endif %}">
+            <span class="nav-icon">💳</span> Riwayat Pembayaran
+          </a>
+          <a href="/simulator" class="nav-link {% if active_page == 'simulator' %}active{% endif %}">
+            <span class="nav-icon">⚡</span> Simulasi Gateway &amp; Webhook
+          </a>
+
+          <div class="nav-section-label">Otomasi &amp; Akademik</div>
+          <a href="/reminders" class="nav-link {% if active_page == 'reminders' %}active{% endif %}">
+            <span class="nav-icon">🔔</span> Reminder &amp; APScheduler
+          </a>
+          <a href="/krs" class="nav-link {% if active_page == 'krs' %}active{% endif %}">
+            <span class="nav-icon">🎓</span> KRS Eligibility &amp; Block
+          </a>
+          <a href="/student-portal" class="nav-link {% if active_page == 'student-portal' %}active{% endif %}">
+            <span class="nav-icon">👤</span> Portal Mahasiswa
+          </a>
+        {% else %}
+          <div class="nav-section-label">Portal Mahasiswa</div>
+          <a href="/student-portal" class="nav-link {% if active_page == 'student-portal' %}active{% endif %}">
+            <span class="nav-icon">👤</span> Dashboard Mahasiswa
+          </a>
+          <a href="/billings" class="nav-link {% if active_page in ['billings', 'billing-detail'] %}active{% endif %}">
+            <span class="nav-icon">🧾</span> Tagihan SPP Saya
+          </a>
+          <a href="/payments" class="nav-link {% if active_page == 'payments' %}active{% endif %}">
+            <span class="nav-icon">💳</span> Riwayat Pembayaran
+          </a>
+          <a href="/simulator" class="nav-link {% if active_page == 'simulator' %}active{% endif %}">
+            <span class="nav-icon">⚡</span> Bayar SPP (Simulasi)
+          </a>
+          <a href="/krs" class="nav-link {% if active_page == 'krs' %}active{% endif %}">
+            <span class="nav-icon">🎓</span> Status &amp; Isi KRS
+          </a>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div class="user-avatar">{{ user.full_name[:1] | upper }}</div>
+          <div style="min-width:0;">
+            <div class="user-name">{{ user.full_name }}</div>
+            <div class="user-role">
+              {{ 'Admin Keuangan' if user.role == 'admin' else ('NIM ' ~ user.student_nim) }}
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost-dark btn-sm" onclick="logoutUser()">
+          Keluar (Logout)
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" onclick="toggleSidebar(true)" aria-label="Menu">☰</button>
+          <h1 class="page-title">{{ page_title }}</h1>
+        </div>
+        <div class="topbar-actions">
+          <span class="badge {{ 'badge-info' if user.role == 'admin' else 'badge-neutral' }}">
+            {{ 'Bagian Keuangan' if user.role == 'admin' else 'Mahasiswa' }}
+          </span>
+          <a href="/docs" target="_blank" class="btn btn-outline btn-sm">API Docs</a>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <div id="page-root">
+          <div class="loading-state">
+            <div class="spinner"></div>
+            <div>Memuat data dari server...</div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Global Modal -->
+  <div id="global-modal" class="modal-backdrop" onclick="if(event.target === this) closeModal()">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-title" style="margin:0;font-size:16px;">Detail</h3>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script>
+    window.APP_CONTEXT = {
+      activePage: {{ active_page | tojson }},
+      billingId: {{ (billing_id if billing_id is defined else none) | tojson }},
+      user: {{ user | tojson }},
+    };
+  </script>
+  <script src="/static/core.js"></script>
+  <script src="/static/pages.js"></script>
+</body>
+</html>

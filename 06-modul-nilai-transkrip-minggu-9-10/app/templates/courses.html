@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-outline" onclick="openAddSemester()">+ Tambah Semester</button>
+<button type="button" class="btn btn-primary" onclick="openAddCourse()">+ Tambah Mata Kuliah</button>
+{% endblock %}
+
+{% block content %}
+<div class="tabs">
+  <button type="button" class="tab-btn active" id="tab-btn-courses" onclick="switchTab('courses')">Mata Kuliah</button>
+  <button type="button" class="tab-btn" id="tab-btn-semesters" onclick="switchTab('semesters')">Periode Semester</button>
+</div>
+
+<!-- TAB MATA KULIAH -->
+<div id="tab-courses" class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Daftar Mata Kuliah</h3>
+      <p class="card-subtitle">Bobot SKS mata kuliah digunakan otomatis untuk menghitung mutu (SKS × Nilai Angka)</p>
+    </div>
+    <span class="badge badge-navy" id="course-count-badge">0 Mata Kuliah</span>
+  </div>
+  <div class="filter-bar">
+    <input type="text" id="filter-course-search" class="form-control" placeholder="Cari kode MK, nama MK, atau dosen..." oninput="loadCourses()">
+    <select id="filter-course-sks" class="form-select" onchange="loadCourses()">
+      <option value="">Semua Bobot SKS</option>
+      <option value="2">2 SKS</option>
+      <option value="3">3 SKS</option>
+      <option value="4">4 SKS</option>
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Kode MK</th>
+          <th>Nama Mata Kuliah</th>
+          <th class="text-center">SKS</th>
+          <th class="text-center">Semester Rekomendasi</th>
+          <th>Dosen Pengampu</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="courses-tbody">
+        <tr><td colspan="6" class="empty-state">Memuat data mata kuliah...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- TAB SEMESTER -->
+<div id="tab-semesters" class="card" style="display:none;">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Periode Semester Akademik</h3>
+      <p class="card-subtitle">Digunakan untuk pengelompokan IPS dan tabel transkrip per semester</p>
+    </div>
+    <span class="badge badge-navy" id="semester-count-badge">0 Semester</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Kode</th>
+          <th>Nama Semester</th>
+          <th>Tahun Akademik</th>
+          <th>Periode</th>
+          <th class="text-center">Urutan</th>
+          <th class="text-center">Status</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="semesters-tbody">
+        <tr><td colspan="7" class="empty-state">Memuat data semester...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- MODAL MATA KULIAH -->
+<div id="course-modal" class="modal-backdrop">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="course-modal-title">Tambah Mata Kuliah</h3>
+      <button type="button" class="modal-close" onclick="closeModal('course-modal')">&times;</button>
+    </div>
+    <form id="course-form">
+      <div class="modal-body">
+        <input type="hidden" id="crs-id">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="crs-code">Kode MK <span class="req">*</span></label>
+            <input type="text" id="crs-code" class="form-control mono" placeholder="contoh: IF401" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="crs-sks">Jumlah SKS <span class="req">*</span></label>
+            <input type="number" id="crs-sks" class="form-control" min="1" max="6" value="3" required>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="crs-name">Nama Mata Kuliah <span class="req">*</span></label>
+            <input type="text" id="crs-name" class="form-control" placeholder="Nama lengkap mata kuliah" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="crs-sem">Semester Rekomendasi</label>
+            <input type="number" id="crs-sem" class="form-control" min="1" max="8" value="1">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="crs-lecturer">Dosen Pengampu</label>
+            <input type="text" id="crs-lecturer" class="form-control" placeholder="Dr. Budi Santoso, M.T.">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('course-modal')">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan Mata Kuliah</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL SEMESTER -->
+<div id="semester-modal" class="modal-backdrop">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3>Tambah Periode Semester</h3>
+      <button type="button" class="modal-close" onclick="closeModal('semester-modal')">&times;</button>
+    </div>
+    <form id="semester-form">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="sem-code">Kode Semester <span class="req">*</span></label>
+            <input type="text" id="sem-code" class="form-control mono" placeholder="contoh: 20261" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sem-order">Urutan Kronologis <span class="req">*</span></label>
+            <input type="number" id="sem-order" class="form-control" min="1" max="20" value="5" required>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="sem-name">Nama Semester <span class="req">*</span></label>
+            <input type="text" id="sem-name" class="form-control" placeholder="Ganjil 2026/2027" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sem-year">Tahun Akademik <span class="req">*</span></label>
+            <input type="text" id="sem-year" class="form-control" placeholder="2026/2027" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sem-term">Jenis Periode <span class="req">*</span></label>
+            <select id="sem-term" class="form-select">
+              <option value="Ganjil">Ganjil</option>
+              <option value="Genap">Genap</option>
+              <option value="Pendek">Pendek</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('semester-modal')">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan Semester</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let coursesCache = [];
+
+function switchTab(tab) {
+  document.getElementById("tab-courses").style.display = tab === "courses" ? "block" : "none";
+  document.getElementById("tab-semesters").style.display = tab === "semesters" ? "block" : "none";
+  document.getElementById("tab-btn-courses").classList.toggle("active", tab === "courses");
+  document.getElementById("tab-btn-semesters").classList.toggle("active", tab === "semesters");
+}
+
+async function loadCourses() {
+  const params = new URLSearchParams();
+  const q = document.getElementById("filter-course-search").value.trim();
+  const sks = document.getElementById("filter-course-sks").value;
+  if (q) params.set("search", q);
+  if (sks) params.set("sks", sks);
+
+  try {
+    const res = await apiFetch("/api/courses?" + params.toString());
+    coursesCache = res.items;
+    document.getElementById("course-count-badge").textContent = `${res.total} Mata Kuliah`;
+    const tbody = document.getElementById("courses-tbody");
+    if (!res.items.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Tidak ada mata kuliah ditemukan.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = res.items.map((c) => `
+      <tr>
+        <td class="mono" style="font-weight:700; color:var(--navy-900);">${esc(c.code)}</td>
+        <td style="font-weight:600;">${esc(c.name)}</td>
+        <td class="text-center"><span class="badge badge-blue mono">${c.sks} SKS</span></td>
+        <td class="text-center mono">Semester ${c.recommended_semester || '-'}</td>
+        <td>${esc(c.lecturer_name || '-')}</td>
+        <td class="text-right" style="white-space:nowrap;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="openEditCourse(${c.id})">Edit</button>
+          <button type="button" class="btn btn-sm btn-danger-soft" onclick="deleteCourse(${c.id}, '${esc(c.code)}')">Hapus</button>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast("Gagal memuat mata kuliah: " + err.message, "error");
+  }
+}
+
+async function loadSemesters() {
+  try {
+    const res = await apiFetch("/api/semesters");
+    document.getElementById("semester-count-badge").textContent = `${res.total} Semester`;
+    const tbody = document.getElementById("semesters-tbody");
+    tbody.innerHTML = res.items.map((s) => `
+      <tr>
+        <td class="mono" style="font-weight:700;">${esc(s.code)}</td>
+        <td style="font-weight:600;">${esc(s.name)}</td>
+        <td class="mono">${esc(s.academic_year)}</td>
+        <td>${esc(s.term)}</td>
+        <td class="text-center mono">${s.semester_order}</td>
+        <td class="text-center">
+          ${s.is_active ? '<span class="badge badge-emerald">Aktif</span>' : '<span class="badge badge-slate">Selesai</span>'}
+        </td>
+        <td class="text-right">
+          ${!s.is_active ? `<button type="button" class="btn btn-sm btn-outline" onclick="activateSemester(${s.id})">Jadikan Aktif</button>` : '<span style="font-size:12px; color:var(--text-muted);">Sedang Berjalan</span>'}
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast("Gagal memuat semester: " + err.message, "error");
+  }
+}
+
+function openAddCourse() {
+  document.getElementById("course-modal-title").textContent = "Tambah Mata Kuliah Baru";
+  document.getElementById("crs-id").value = "";
+  document.getElementById("crs-code").value = "";
+  document.getElementById("crs-name").value = "";
+  document.getElementById("crs-sks").value = "3";
+  document.getElementById("crs-sem").value = "1";
+  document.getElementById("crs-lecturer").value = "";
+  openModal("course-modal");
+}
+
+function openEditCourse(id) {
+  const c = coursesCache.find((x) => x.id === id);
+  if (!c) return;
+  document.getElementById("course-modal-title").textContent = `Edit Mata Kuliah — ${c.code}`;
+  document.getElementById("crs-id").value = c.id;
+  document.getElementById("crs-code").value = c.code;
+  document.getElementById("crs-name").value = c.name;
+  document.getElementById("crs-sks").value = c.sks;
+  document.getElementById("crs-sem").value = c.recommended_semester || 1;
+  document.getElementById("crs-lecturer").value = c.lecturer_name || "";
+  openModal("course-modal");
+}
+
+document.getElementById("course-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("crs-id").value;
+  const payload = {
+    code: document.getElementById("crs-code").value.trim().toUpperCase(),
+    name: document.getElementById("crs-name").value.trim(),
+    sks: Number(document.getElementById("crs-sks").value),
+    recommended_semester: Number(document.getElementById("crs-sem").value) || null,
+    lecturer_name: document.getElementById("crs-lecturer").value.trim() || null,
+  };
+  try {
+    const res = id
+      ? await apiFetch(`/api/courses/${id}`, { method: "PUT", body: JSON.stringify(payload) })
+      : await apiFetch("/api/courses", { method: "POST", body: JSON.stringify(payload) });
+    showToast(res.message, "success");
+    closeModal("course-modal");
+    loadCourses();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function deleteCourse(id, code) {
+  if (!confirm(`Hapus mata kuliah ${code}?`)) return;
+  try {
+    const res = await apiFetch(`/api/courses/${id}`, { method: "DELETE" });
+    showToast(res.message, "success");
+    loadCourses();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openAddSemester() {
+  document.getElementById("semester-form").reset();
+  openModal("semester-modal");
+}
+
+document.getElementById("semester-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    code: document.getElementById("sem-code").value.trim(),
+    name: document.getElementById("sem-name").value.trim(),
+    academic_year: document.getElementById("sem-year").value.trim(),
+    term: document.getElementById("sem-term").value,
+    semester_order: Number(document.getElementById("sem-order").value),
+    is_active: false,
+  };
+  try {
+    const res = await apiFetch("/api/semesters", { method: "POST", body: JSON.stringify(payload) });
+    showToast(res.message, "success");
+    closeModal("semester-modal");
+    loadSemesters();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function activateSemester(id) {
+  try {
+    const res = await apiFetch(`/api/semesters/${id}/activate`, { method: "PUT" });
+    showToast(res.message, "success");
+    loadSemesters();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+loadCourses();
+loadSemesters();
+</script>
+{% endblock %}

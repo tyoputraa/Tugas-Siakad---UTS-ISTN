@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/input-nilai" class="btn btn-primary">+ Input Nilai</a>
+<a href="/transkrip" class="btn btn-outline">Cetak Transkrip PDF</a>
+{% endblock %}
+
+{% block content %}
+<div class="stack-20">
+  <!-- KPI RINGKASAN -->
+  <section class="grid-4">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total Mahasiswa</div>
+        <div class="kpi-value" id="kpi-students">-</div>
+        <div class="kpi-note" id="kpi-students-note">Memuat data...</div>
+      </div>
+      <div class="kpi-icon navy">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total Mata Kuliah</div>
+        <div class="kpi-value" id="kpi-courses">-</div>
+        <div class="kpi-note" id="kpi-semesters-note">Memuat semester...</div>
+      </div>
+      <div class="kpi-icon blue">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Jumlah Nilai Diinput</div>
+        <div class="kpi-value" id="kpi-grades">-</div>
+        <div class="kpi-note" id="kpi-audit-note">Audit trail tercatat</div>
+      </div>
+      <div class="kpi-icon emerald">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Rata-rata IPK Mahasiswa</div>
+        <div class="kpi-value mono" id="kpi-avg-ipk">0.00</div>
+        <div class="kpi-note">Diperbarui otomatis dari database</div>
+      </div>
+      <div class="kpi-icon gold">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- DISTRIBUSI NILAI & PREDIKAT -->
+  <section class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Distribusi Nilai Huruf</h3>
+          <p class="card-subtitle">Proporsi nilai A, B, C, D (lulus) dan E (tidak lulus)</p>
+        </div>
+        <a href="/daftar-nilai" class="btn btn-sm btn-outline">Lihat Semua Nilai</a>
+      </div>
+      <div class="card-body" id="grade-dist-container">
+        <div class="empty-state">Memuat statistik nilai...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Mahasiswa IPK Tertinggi</h3>
+          <p class="card-subtitle">Peringkat berdasarkan IPK kumulatif mata kuliah lulus</p>
+        </div>
+        <a href="/mahasiswa" class="btn btn-sm btn-outline">Data Mahasiswa</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>NIM</th>
+              <th>Nama Mahasiswa</th>
+              <th class="text-center">SKS</th>
+              <th class="text-center">IPK</th>
+              <th>Predikat</th>
+            </tr>
+          </thead>
+          <tbody id="top-students-body">
+            <tr><td colspan="5" class="empty-state">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- AKTIVITAS PERUBAHAN NILAI TERBARU -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Aktivitas Perubahan Nilai Terbaru (Audit Trail)</h3>
+        <p class="card-subtitle">Direkam otomatis oleh database trigger setiap kali nilai diubah</p>
+      </div>
+      <a href="/audit-trail" class="btn btn-sm btn-primary">Lihat Semua Riwayat</a>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Waktu</th>
+            <th>Mahasiswa</th>
+            <th>Mata Kuliah &amp; Semester</th>
+            <th>Perubahan Nilai</th>
+            <th>Diubah Oleh</th>
+            <th>Alasan Perubahan</th>
+          </tr>
+        </thead>
+        <tbody id="recent-audit-body">
+          <tr><td colspan="6" class="empty-state">Memuat riwayat perubahan...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const BAR_COLORS = {
+  A: "#059669",
+  B: "#2563eb",
+  C: "#4f46e5",
+  D: "#d97706",
+  E: "#e11d48",
+};
+
+async function loadDashboard() {
+  try {
+    const data = await apiFetch("/api/dashboard");
+    const k = data.kpis;
+    document.getElementById("kpi-students").textContent = k.total_students;
+    document.getElementById("kpi-students-note").textContent = `${k.graded_students_count} mahasiswa sudah memiliki nilai lulus`;
+    document.getElementById("kpi-courses").textContent = k.total_courses;
+    document.getElementById("kpi-semesters-note").textContent = `${k.total_semesters} periode semester terdaftar`;
+    document.getElementById("kpi-grades").textContent = k.total_grades;
+    document.getElementById("kpi-audit-note").textContent = `${k.total_audit_logs} perubahan nilai di audit trail`;
+    document.getElementById("kpi-avg-ipk").textContent = k.average_ipk_formatted;
+
+    // Distribusi nilai huruf
+    const distEl = document.getElementById("grade-dist-container");
+    distEl.innerHTML = data.grade_distribution.map((item) => `
+      <div class="bar-row">
+        <div>${gradeBadgeHtml(item.letter)}</div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${item.pct}%; background:${BAR_COLORS[item.letter] || '#102a43'};"></div>
+        </div>
+        <div class="text-right mono" style="font-size:12px; color:var(--text-secondary);">
+          <strong>${item.count}</strong> (${item.pct}%)
+        </div>
+      </div>
+    `).join("") + `
+      <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border); display:flex; flex-wrap:wrap; gap:8px;">
+        ${data.predicate_distribution.map((p) => `
+          <span class="badge badge-${esc(p.badge)}">${esc(p.label)}: ${p.count}</span>
+        `).join("")}
+      </div>
+    `;
+
+    // Top students
+    const topBody = document.getElementById("top-students-body");
+    if (!data.top_students.length) {
+      topBody.innerHTML = `<tr><td colspan="5" class="empty-state">Belum ada mahasiswa dengan nilai lulus.</td></tr>`;
+    } else {
+      topBody.innerHTML = data.top_students.map((s) => `
+        <tr>
+          <td class="mono"><a href="/transkrip?nim=${encodeURIComponent(s.nim)}" style="color:var(--blue-600); font-weight:600;">${esc(s.nim)}</a></td>
+          <td>
+            <div style="font-weight:600;">${esc(s.name)}</div>
+            <div style="font-size:11.5px; color:var(--text-muted);">${esc(s.program_studi)} • ${s.angkatan}</div>
+          </td>
+          <td class="text-center mono">${s.total_sks}</td>
+          <td class="text-center mono" style="font-weight:800; color:var(--navy-900);">${s.ipk_formatted}</td>
+          <td>${predicateBadgeHtml(s.predikat, s.predicate_badge)}</td>
+        </tr>
+      `).join("");
+    }
+
+    // Recent audit
+    const auditBody = document.getElementById("recent-audit-body");
+    if (!data.recent_audit.length) {
+      auditBody.innerHTML = `<tr><td colspan="6" class="empty-state">Belum ada riwayat perubahan nilai.</td></tr>`;
+    } else {
+      auditBody.innerHTML = data.recent_audit.map((a) => `
+        <tr>
+          <td class="mono" style="font-size:12px; white-space:nowrap;">${esc(a.changed_at)}</td>
+          <td>
+            <div style="font-weight:600;">${esc(a.student_name)}</div>
+            <div class="mono" style="font-size:11.5px; color:var(--text-muted);">${esc(a.nim)}</div>
+          </td>
+          <td>
+            <div style="font-weight:600;">${esc(a.course_code)} — ${esc(a.course_name)}</div>
+            <div style="font-size:11.5px; color:var(--text-muted);">${esc(a.semester_name)}</div>
+          </td>
+          <td>
+            <div class="diff-box">
+              <span class="diff-old">${esc(a.old_value)}</span>
+              <span>→</span>
+              <span class="diff-new">${esc(a.new_value)}</span>
+            </div>
+          </td>
+          <td style="font-weight:500;">${esc(a.changed_by)}</td>
+          <td style="max-width:260px; color:var(--text-secondary);">${esc(a.reason)}</td>
+        </tr>
+      `).join("");
+    }
+  } catch (err) {
+    showToast("Gagal memuat ringkasan dashboard: " + err.message, "error");
+  }
+}
+
+loadDashboard();
+</script>
+{% endblock %}

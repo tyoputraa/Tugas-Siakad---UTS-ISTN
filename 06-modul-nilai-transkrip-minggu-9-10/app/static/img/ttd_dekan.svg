@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 96" width="280" height="96">
+  <!-- Placeholder Tanda Tangan Dekan (ganti file ini / ttd_dekan.png dengan tanda tangan resmi) -->
+  <g fill="none" stroke="#102A43" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 68 C32 24, 52 12, 60 22 C66 30, 44 58, 34 72 C48 56, 70 34, 82 40 C90 44, 72 64, 84 65 C96 66, 112 36, 124 38 C132 40, 118 62, 130 63 C142 64, 152 44, 162 46 C170 48, 162 63, 174 62 C188 61, 206 34, 218 26 C224 22, 208 58, 222 60 C236 62, 250 48, 260 46" stroke-width="3.2"/>
+    <path d="M28 50 C52 46, 86 44, 116 47" stroke-width="2.2" opacity="0.88"/>
+    <path d="M40 79 C96 72, 178 70, 248 75" stroke-width="1.9" opacity="0.85"/>
+    <path d="M72 86 C120 82, 172 81, 216 84" stroke-width="1.2" opacity="0.65"/>
+  </g>
+</svg>

@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a href="/daftar-nilai" class="btn btn-outline">Lihat Daftar Nilai</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid-main-aside">
+  <!-- FORM INPUT NILAI -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Formulir Input Nilai Mahasiswa</h3>
+        <p class="card-subtitle">Nilai huruf otomatis dikonversi ke nilai angka &amp; IPK mahasiswa diperbarui seketika</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <div id="grade-form-alert" class="alert" style="display:none; margin-bottom:16px;"></div>
+
+      <form id="input-grade-form" class="stack-20" style="gap:16px;">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label class="form-label" for="ig-nim">Pilih Mahasiswa (berdasarkan NIM) <span class="req">*</span></label>
+            <select id="ig-nim" class="form-select" required onchange="onStudentChanged()">
+              <option value="">-- Pilih Mahasiswa --</option>
+              {% for s in students %}
+              <option value="{{ s.nim }}" {% if selected_nim == s.nim %}selected{% endif %}>
+                {{ s.nim }} — {{ s.name }} ({{ s.program_studi }}, Angkatan {{ s.angkatan }})
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="ig-course">Mata Kuliah <span class="req">*</span></label>
+            <select id="ig-course" class="form-select" required onchange="updateLivePreview()">
+              <option value="">-- Pilih Mata Kuliah --</option>
+              {% for c in courses %}
+              <option value="{{ c.id }}" data-sks="{{ c.sks }}">
+                {{ c.code }} — {{ c.name }} ({{ c.sks }} SKS)
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="ig-semester">Semester <span class="req">*</span></label>
+            <select id="ig-semester" class="form-select" required>
+              <option value="">-- Pilih Semester --</option>
+              {% for sem in semesters %}
+              <option value="{{ sem.id }}" {% if sem.is_active %}selected{% endif %}>
+                {{ sem.name }} ({{ sem.code }}){% if sem.is_active %} • Aktif{% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label class="form-label" for="ig-attendance">Persentase Presensi Mahasiswa (%) <span class="req">*</span></label>
+            <div style="display:flex; gap:12px; align-items:center;">
+              <input type="number" id="ig-attendance" class="form-control mono" min="0" max="100" step="0.5" value="90" required oninput="updateLivePreview()" style="max-width:170px;">
+              <span id="attendance-badge" class="badge badge-emerald">Memenuhi syarat presensi (≥ 75%)</span>
+            </div>
+            <span class="form-hint">Aturan bisnis: Nilai tidak dapat diinput di backend apabila presensi kurang dari 75%.</span>
+          </div>
+
+          <div class="form-group full">
+            <label class="form-label">Pilih Nilai Huruf (A, B, C, D, atau E) <span class="req">*</span></label>
+            <input type="hidden" id="ig-letter" value="A">
+            <div class="letter-picker" id="letter-picker">
+              {% for g in rules.grade_scale %}
+              <button type="button" class="letter-option {% if g.letter == 'A' %}selected{% endif %}" data-letter="{{ g.letter }}" onclick="selectLetter('{{ g.letter }}')">
+                <span class="lg-char">{{ g.letter }}</span>
+                <span class="lg-num mono">{{ "%.2f"|format(g.numeric) }}</span>
+              </button>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <!-- LIVE KONVERSI PREVIEW -->
+        <div style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:14px 16px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px;">
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Nilai Angka</div>
+            <div class="mono" style="font-size:20px; font-weight:800; color:var(--navy-900);" id="prev-numeric">4.00</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Mutu (SKS × Nilai)</div>
+            <div class="mono" style="font-size:20px; font-weight:800; color:var(--navy-900);" id="prev-mutu">-</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Status Kelulusan</div>
+            <div id="prev-pass" style="margin-top:4px;"><span class="badge badge-emerald">LULUS (≥ 2.00)</span></div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; justify-content:flex-end;">
+          <button type="reset" class="btn btn-outline" onclick="setTimeout(() => { selectLetter('A'); updateLivePreview(); }, 10)">Reset Form</button>
+          <button type="submit" id="btn-save-grade" class="btn btn-primary">Simpan Nilai &amp; Update IPK</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PANEL KANAN: INFO MAHASISWA & ATURAN AKADEMIK -->
+  <div class="stack-20">
+    <div class="card" id="student-snapshot-card">
+      <div class="card-header">
+        <h3 class="card-title">Ringkasan Akademik Mahasiswa</h3>
+      </div>
+      <div class="card-body" id="student-snapshot-body">
+        <div class="empty-state" style="padding:18px 8px;">Pilih mahasiswa pada form untuk melihat IPK saat ini secara real-time.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Aturan Konversi &amp; Kelulusan</h3>
+      </div>
+      <div class="card-body" style="padding:14px 18px;">
+        <table class="data-table" style="font-size:12.5px;">
+          <thead>
+            <tr>
+              <th>Huruf</th>
+              <th class="text-center">Angka</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for g in rules.grade_scale %}
+            <tr>
+              <td><span class="grade-pill grade-{{ g.letter }}">{{ g.letter }}</span></td>
+              <td class="text-center mono" style="font-weight:700;">{{ "%.2f"|format(g.numeric) }}</td>
+              <td>{{ g.description }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <div class="alert alert-info" style="margin-top:12px; font-size:12px;">
+          <div>
+            <strong>Ketentuan:</strong> Presensi minimal <strong>{{ rules.min_attendance_pct|int }}%</strong>.
+            Mata kuliah dinyatakan lulus minimal nilai <strong>{{ rules.min_passing_letter }} ({{ "%.2f"|format(rules.min_passing_numeric) }})</strong>.
+            Jika MK diulang di semester lain, IPK otomatis memakai nilai tertinggi.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function selectLetter(letter) {
+  document.getElementById("ig-letter").value = letter;
+  document.querySelectorAll("#letter-picker .letter-option").forEach((btn) => {
+    btn.classList.toggle("selected", btn.dataset.letter === letter);
+  });
+  updateLivePreview();
+}
+
+function updateLivePreview() {
+  const letter = document.getElementById("ig-letter").value;
+  const scale = GRADE_SCALE[letter] || GRADE_SCALE.A;
+  const courseSel = document.getElementById("ig-course");
+  const opt = courseSel.options[courseSel.selectedIndex];
+  const sks = opt && opt.dataset.sks ? Number(opt.dataset.sks) : 0;
+  const att = Number(document.getElementById("ig-attendance").value);
+
+  document.getElementById("prev-numeric").textContent = fmtNum(scale.numeric);
+  document.getElementById("prev-mutu").textContent = sks > 0 ? `${fmtNum(sks * scale.numeric)} (${sks} SKS)` : "-";
+  document.getElementById("prev-pass").innerHTML = scale.passing
+    ? '<span class="badge badge-emerald">LULUS (≥ 2.00)</span>'
+    : '<span class="badge badge-rose">TIDAK LULUS (Tidak masuk IPK)</span>';
+
+  const attBadge = document.getElementById("attendance-badge");
+  if (Number.isNaN(att) || att < 75) {
+    attBadge.className = "badge badge-rose";
+    attBadge.textContent = "Presensi < 75% — Akan ditolak oleh validasi backend";
+  } else if (att > 100) {
+    attBadge.className = "badge badge-rose";
+    attBadge.textContent = "Presensi tidak boleh > 100%";
+  } else {
+    attBadge.className = "badge badge-emerald";
+    attBadge.textContent = `Memenuhi syarat presensi (${att.toFixed(1)}% ≥ 75%)`;
+  }
+}
+
+async function onStudentChanged() {
+  const nim = document.getElementById("ig-nim").value;
+  const box = document.getElementById("student-snapshot-body");
+  if (!nim) {
+    box.innerHTML = `<div class="empty-state" style="padding:18px 8px;">Pilih mahasiswa untuk melihat IPK saat ini.</div>`;
+    return;
+  }
+  try {
+    const st = await apiFetch(`/api/students/${encodeURIComponent(nim)}`);
+    box.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;">
+        <div>
+          <div style="font-weight:700; font-size:15px; color:var(--navy-900);">${esc(st.name)}</div>
+          <div class="mono" style="font-size:12px; color:var(--text-muted);">${esc(st.nim)} • ${esc(st.program_studi)}</div>
+        </div>
+        ${predicateBadgeHtml(st.predikat, st.predicate_badge)}
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; background:var(--bg-subtle); padding:12px; border-radius:10px; border:1px solid var(--border);">
+        <div>
+          <div style="font-size:11px; color:var(--text-muted); font-weight:700;">IPK SAAT INI</div>
+          <div class="mono" style="font-size:24px; font-weight:800; color:var(--navy-900);">${st.ipk_formatted}</div>
+        </div>
+        <div>
+          <div style="font-size:11px; color:var(--text-muted); font-weight:700;">TOTAL SKS LULUS</div>
+          <div class="mono" style="font-size:24px; font-weight:800; color:var(--navy-900);">${st.total_sks}</div>
+        </div>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:8px;">
+        <a href="/daftar-nilai?nim=${encodeURIComponent(st.nim)}" class="btn btn-sm btn-outline" style="flex:1;">Daftar Nilai</a>
+        <a href="/transkrip?nim=${encodeURIComponent(st.nim)}" class="btn btn-sm btn-primary" style="flex:1;">Transkrip PDF</a>
+      </div>
+    `;
+  } catch (err) {
+    box.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+  }
+}
+
+document.getElementById("input-grade-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertBox = document.getElementById("grade-form-alert");
+  const btn = document.getElementById("btn-save-grade");
+  alertBox.style.display = "none";
+
+  const payload = {
+    nim: document.getElementById("ig-nim").value,
+    course_id: Number(document.getElementById("ig-course").value),
+    semester_id: Number(document.getElementById("ig-semester").value),
+    letter_grade: document.getElementById("ig-letter").value,
+    attendance_pct: Number(document.getElementById("ig-attendance").value),
+  };
+
+  if (!payload.nim || !payload.course_id || !payload.semester_id) {
+    alertBox.className = "alert alert-danger";
+    alertBox.textContent = "Harap pilih mahasiswa, mata kuliah, dan semester terlebih dahulu.";
+    alertBox.style.display = "flex";
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Menyimpan...";
+
+  try {
+    const res = await apiFetch("/api/grades", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    alertBox.className = "alert alert-success";
+    alertBox.textContent = res.message;
+    alertBox.style.display = "flex";
+    showToast(res.message, "success", 5000);
+    await onStudentChanged();
+  } catch (err) {
+    alertBox.className = "alert alert-danger";
+    alertBox.textContent = err.message;
+    alertBox.style.display = "flex";
+    showToast(err.message, "error", 5500);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Simpan Nilai & Update IPK";
+  }
+});
+
+updateLivePreview();
+if (document.getElementById("ig-nim").value) onStudentChanged();
+</script>
+{% endblock %}
